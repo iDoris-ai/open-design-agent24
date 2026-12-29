@@ -258,18 +258,20 @@ export async function startAgent24Resident(
   const dataRoots = await resolveAgent24ResidentDataRoots(args.dataDir, dependencies.legacyStateRoot(), dependencies.fs);
   dependencies.log(`data: ${dataRoots.mode} ${dataRoots.dataRoot}`);
 
-  // Children inherit process.env through the packaged allowlist, which
-  // forwards exactly these two Agent24 variables.
-  const cli = await findAgent24Cli(env, dependencies.cliLookup);
+  // Work on a copy: the caller's env (process.env in production) is never
+  // modified. The copy becomes the children's base environment and still goes
+  // through the packaged allowlist, which forwards these two Agent24 variables.
+  const childBaseEnv: NodeJS.ProcessEnv = { ...env };
+  const cli = await findAgent24Cli(childBaseEnv, dependencies.cliLookup);
   if (cli == null) {
-    delete env.AGENT24_BIN;
+    delete childBaseEnv.AGENT24_BIN;
     dependencies.log("agent24 CLI not found (no AGENT24_BIN, not on PATH); the Agent24 runtime will be unavailable");
   } else {
-    env.AGENT24_BIN = cli;
+    childBaseEnv.AGENT24_BIN = cli;
     dependencies.log(`agent24 CLI: ${cli}`);
   }
   const kernelDataDir = resolveAgent24KernelDataDir(args.dataDir);
-  if (kernelDataDir != null) env.AGENT24_DATA_DIR = kernelDataDir;
+  if (kernelDataDir != null) childBaseEnv.AGENT24_DATA_DIR = kernelDataDir;
 
   const paths = resolveAgent24HeadlessPaths({
     protocol: AGENT24_HEADLESS_PROTOCOL,
@@ -309,6 +311,7 @@ export async function startAgent24Resident(
     webStandaloneRoot: join(layout.packageRoot, "open-design-web-standalone"),
     webOutputMode: "standalone",
     webPort: args.port,
+    childBaseEnv,
   });
   return {
     dataRoots,

@@ -183,8 +183,16 @@ describe("agent24-resident start", () => {
       },
     );
 
-    expect(env.AGENT24_BIN).toBe("/bin/agent24");
-    expect(env.AGENT24_DATA_DIR).toBe(path.join(root, "kernel"));
+    // The caller's env is left untouched; the values reach the children
+    // through a copied base environment.
+    expect(env).toEqual({ PATH: "/bin" });
+    const childBaseEnv = (startSidecars.mock.calls[0]?.[2] as { childBaseEnv?: NodeJS.ProcessEnv }).childBaseEnv;
+    expect(childBaseEnv).not.toBe(env);
+    expect(childBaseEnv).toEqual({
+      PATH: "/bin",
+      AGENT24_BIN: "/bin/agent24",
+      AGENT24_DATA_DIR: path.join(root, "kernel"),
+    });
     expect(startSidecars.mock.calls[0]?.[0]).toMatchObject({
       base: path.join(dataDir, "runtime"),
       mode: "headless",
@@ -215,20 +223,24 @@ describe("agent24-resident start", () => {
   });
 
   it("logs and leaves AGENT24_BIN unset when no CLI is found", async () => {
-    const env: NodeJS.ProcessEnv = { PATH: "/nowhere" };
+    const env: NodeJS.ProcessEnv = { PATH: "/nowhere", AGENT24_BIN: "  " };
     const logs: string[] = [];
+    let childBaseEnv: NodeJS.ProcessEnv | undefined;
     await startAgent24Resident(
       { port: 4000, dataDir: "/tmp/od-manual" },
       { packageRoot: "/pkg", resourceRoot: "/pkg/open-design" },
       env,
       "/pkg/bin/node",
       {
-        startSidecars: (async () => ({
+        startSidecars: (async (_runtime: unknown, _paths: unknown, options: { childBaseEnv?: NodeJS.ProcessEnv }) => {
+          childBaseEnv = options.childBaseEnv;
+          return {
           close: async () => undefined,
           currentWebUrl: () => "http://127.0.0.1:4000",
           daemon: { state: "running", url: "http://127.0.0.1:5000" },
           web: { state: "running", url: "http://127.0.0.1:4000" },
-        })) as never,
+          };
+        }) as never,
         fs: {
           readFile: async () => null,
           writeFileAtomic: async () => undefined,
@@ -240,8 +252,8 @@ describe("agent24-resident start", () => {
         log: (message) => logs.push(message),
       },
     );
-    expect(env.AGENT24_BIN).toBeUndefined();
-    expect(env.AGENT24_DATA_DIR).toBeUndefined();
+    expect(env).toEqual({ PATH: "/nowhere", AGENT24_BIN: "  " });
+    expect(childBaseEnv).toEqual({ PATH: "/nowhere" });
     expect(logs.some((line) => line.includes("agent24 CLI not found"))).toBe(true);
   });
 });
