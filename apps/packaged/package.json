@@ -17,6 +17,10 @@
       "types": "./dist/agent24-headless.d.ts",
       "default": "./dist/agent24-headless.mjs"
     },
+    "./agent24-resident": {
+      "types": "./dist/agent24-resident.d.ts",
+      "default": "./dist/agent24-resident.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [

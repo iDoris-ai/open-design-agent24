@@ -16248,6 +16248,11 @@ async function startServerNow({
         resourcePaths: odNextTaskInputSnapshot?.attachmentPaths ?? [],
         mcpServers,
         envFormat: def.acpMcpEnvFormat ?? 'array',
+        // Agent24 names its kernel session from `session/new.title`; other ACP
+        // agents keep the base-schema payload unchanged.
+        ...(def.id === 'agent24'
+          ? { sessionTitle: projectRecord?.name?.trim() || 'Open Design' }
+          : {}),
         // Lets the session withhold stdio MCP servers from agent builds that
         // reject them (Kimi 0.37.0+). Unset for every other runtime, which
         // leaves their `session/new` payload exactly as it is today.

@@ -21,27 +21,36 @@ await build({
   outfile: "./dist/headless.mjs",
 });
 
-const agent24HeadlessBuild = await build({
-  bundle: true,
-  entryPoints: ["./src/agent24-headless.ts"],
-  external: ["@open-design/sidecar"],
-  format: "esm",
-  metafile: true,
-  outfile: "./dist/agent24-headless.mjs",
-  platform: "node",
-  target: "node24",
-});
+// Agent24 entries: the Electron-hosted headless entry (--config) and the
+// resident-service entry the Agent24 kernel runs with its bundled node. Both
+// bundle everything except @open-design/sidecar, which they load from the
+// packaged app's node_modules.
+for (const [name, runner] of [
+  ["agent24-headless", "runAgent24HeadlessCli"],
+  ["agent24-resident", "runAgent24ResidentCli"],
+]) {
+  const agent24Build = await build({
+    bundle: true,
+    entryPoints: [`./src/${name}.ts`],
+    external: ["@open-design/sidecar"],
+    format: "esm",
+    metafile: true,
+    outfile: `./dist/${name}.mjs`,
+    platform: "node",
+    target: "node24",
+  });
 
-const agent24WorkspaceExternals = Object.values(agent24HeadlessBuild.metafile.outputs)
-  .flatMap((output) => output.imports)
-  .filter((entry) => entry.external && entry.path.startsWith("@open-design/"))
-  .map((entry) => entry.path);
-if (agent24WorkspaceExternals.length !== 1 || agent24WorkspaceExternals[0] !== "@open-design/sidecar") {
-  throw new Error(`agent24-headless has unexpected workspace externals: ${agent24WorkspaceExternals.join(", ")}`);
+  const agent24WorkspaceExternals = Object.values(agent24Build.metafile.outputs)
+    .flatMap((output) => output.imports)
+    .filter((entry) => entry.external && entry.path.startsWith("@open-design/"))
+    .map((entry) => entry.path);
+  if (agent24WorkspaceExternals.length !== 1 || agent24WorkspaceExternals[0] !== "@open-design/sidecar") {
+    throw new Error(`${name} has unexpected workspace externals: ${agent24WorkspaceExternals.join(", ")}`);
+  }
+
+  await writeFile(
+    `./dist/${name}.cjs`,
+    `'use strict';\nvoid import('./${name}.mjs')\n  .then((module) => module.${runner}())\n  .catch((error) => {\n    process.stderr.write(\`${name} failed: \${error instanceof Error ? error.message : String(error)}\\n\`);\n    process.exitCode = 1;\n  });\n`,
+    "utf8",
+  );
 }
-
-await writeFile(
-  "./dist/agent24-headless.cjs",
-  `'use strict';\nvoid import('./agent24-headless.mjs')\n  .then((module) => module.runAgent24HeadlessCli())\n  .catch((error) => {\n    process.stderr.write(\`agent24-headless failed: \${error instanceof Error ? error.message : String(error)}\\n\`);\n    process.exitCode = 1;\n  });\n`,
-  "utf8",
-);
