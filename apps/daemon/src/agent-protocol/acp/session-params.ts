@@ -28,6 +28,10 @@ export interface AcpSessionOptions {
   // `'array'` (default) → `[{name, value}]` (Hermes, Kimi, …).
   // `'map'`   → `{"KEY": "val"}` (reasonix 1.x Go, standard MCP).
   envFormat?: 'array' | 'map';
+  // Optional human-readable session title. Not part of the base ACP
+  // `session/new` schema; only sent to agents that read it (Agent24 names its
+  // kernel session from it). Omitted entirely when unset.
+  title?: string;
 }
 /**
  * Builds the params object for an ACP `session/new` JSON-RPC call. Resolves
@@ -42,11 +46,12 @@ export interface AcpSessionOptions {
  * @param options - Optional MCP server list and env-format selector.
  * @returns The `session/new` params object ready for JSON-RPC serialisation.
  */
-export function buildAcpSessionNewParams(cwd: string, { mcpServers, envFormat = 'array' }: AcpSessionOptions = {}) {
+export function buildAcpSessionNewParams(cwd: string, { mcpServers, envFormat = 'array', title }: AcpSessionOptions = {}) {
   const servers = Array.isArray(mcpServers) ? mcpServers : [];
   const wantsMap = envFormat === 'map';
   return {
     cwd: path.resolve(cwd),
+    ...(typeof title === 'string' && title.trim().length > 0 ? { title: title.trim() } : {}),
     // MCP is an optional compatibility layer. Default to no MCP servers so ACP
     // agents can run through the skill + CLI path without MCP support. Do not
     // auto-install or mutate user/global MCP config; callers must pass an

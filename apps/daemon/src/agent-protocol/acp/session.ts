@@ -126,6 +126,8 @@ export interface AttachAcpSessionOptions {
   mcpServers?: AcpMcpServerInput[];
   // Passed through to buildAcpSessionNewParams — see AcpSessionOptions.
   envFormat?: 'array' | 'map';
+  // Passed through to buildAcpSessionNewParams — see AcpSessionOptions.
+  sessionTitle?: string | null;
   // First version of this agent that rejects stdio MCP servers on `session/new`
   // (`RuntimeAgentDef.acpStdioMcpRemovedInVersion`). When set, stdio entries are
   // withheld from any build at or above it, judged against the version the agent
@@ -206,6 +208,7 @@ export function attachAcpSession({
   resourcePaths = [],
   mcpServers,
   envFormat = 'array',
+  sessionTitle,
   stdioMcpRemovedInVersion,
   send,
   clientName = 'open-design',
@@ -1416,7 +1419,11 @@ export function attachAcpSession({
           'session/new',
           buildAcpSessionNewParams(
             effectiveCwd,
-            sessionMcp ? { mcpServers: sessionMcp.servers, envFormat } : { envFormat },
+            {
+              ...(sessionMcp ? { mcpServers: sessionMcp.servers } : {}),
+              envFormat,
+              ...(sessionTitle ? { title: sessionTitle } : {}),
+            },
           ),
           'session/new',
         );

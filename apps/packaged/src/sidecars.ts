@@ -49,6 +49,9 @@ const require = createRequire(import.meta.url);
 const PACKAGED_CHILD_ENV_ALLOWLIST = [
   // Agent24 hands the CLI bundled in Agent24.app to the agent24 runtime.
   "AGENT24_BIN",
+  // Agent24 resident entry: the kernel data root, so `agent24 acp` finds the
+  // kernel that launched this module instead of the default ~/.agent24.
+  "AGENT24_DATA_DIR",
   "CODEX_HOME",
   "HOME",
   "HTTP_PROXY",
@@ -767,6 +770,8 @@ export function packagedChildStamp(
 
 async function spawnSidecarChild(options: {
   app: AppKey;
+  /** Base environment filtered by the packaged allowlist; defaults to process.env. */
+  baseEnv?: NodeJS.ProcessEnv;
   channel: string;
   electronNodeCommand: string | null;
   entryPath: string;
@@ -785,7 +790,7 @@ async function spawnSidecarChild(options: {
     ?? await resolvePackagedElectronNodeCommand();
   const childEnv = {
       ...resolvePackagedChildBaseEnv(
-        process.env,
+        options.baseEnv ?? process.env,
         options.app === APP_KEYS.DAEMON,
         resolveSystemProxyEnv(),
         options.app !== APP_KEYS.DAEMON,
@@ -942,6 +947,19 @@ export async function startPackagedSidecars(
     webStandaloneRoot: string | null;
     webOutputMode: PackagedWebOutputMode;
     /**
+     * Fixed loopback port for the web sidecar. Omitted (every existing
+     * caller) keeps the historical ephemeral port 0; the Agent24 resident
+     * entry passes the port its host allocated.
+     */
+    webPort?: number;
+    /**
+     * Base environment for both children, still filtered by the packaged
+     * allowlist. Omitted (every existing caller) keeps process.env; the
+     * Agent24 resident entry passes a copy carrying AGENT24_BIN /
+     * AGENT24_DATA_DIR instead of mutating process.env.
+     */
+    childBaseEnv?: NodeJS.ProcessEnv;
+    /**
      * Boot-progress hook, fired at each sidecar bring-up boundary: the
      * `"-spawning"` edge just before a child is spawned, and the `"-ready"`
      * edge once it reports a usable URL. The Electron entry forwards these to
@@ -997,6 +1015,7 @@ export async function startPackagedSidecars(
     const processInstanceId = randomUUID();
     const daemon = await spawnSidecarChild({
       app: APP_KEYS.DAEMON,
+      baseEnv: options.childBaseEnv,
       channel,
       entryPath: daemonSidecarEntry,
       env: { OD_DAEMON_PROCESS_INSTANCE_ID: processInstanceId, ...buildPackagedDaemonSpawnEnv(paths, {
@@ -1075,6 +1094,7 @@ export async function startPackagedSidecars(
     // above narrows `daemonStatus.url` to string, but TypeScript drops
     // property narrowing inside a closure that could run later.
     const daemonPort = extractPort(daemonStatus.url);
+    const webPort = String(options.webPort ?? 0);
 
     const supervisor = createWebSidecarSupervisor<ManagedSidecarChild, WebStatusSnapshot>({
       closeChild: (child) => closeManagedChild(child, shutdownObserver),
@@ -1083,14 +1103,15 @@ export async function startPackagedSidecars(
       registerUrl: async (url) => await registerPackagedWebUrl(daemon.stamp, url),
       spawn: async () => await spawnSidecarChild({
         app: APP_KEYS.WEB,
+        baseEnv: options.childBaseEnv,
         channel,
         entryPath: webSidecarEntry,
         env: {
           [SIDECAR_ENV.DAEMON_PORT]: daemonPort,
-          [SIDECAR_ENV.WEB_PORT]: "0",
+          [SIDECAR_ENV.WEB_PORT]: webPort,
           ...(options.webStandaloneRoot == null ? {} : { OD_WEB_STANDALONE_ROOT: options.webStandaloneRoot }),
           OD_WEB_OUTPUT_MODE: options.webOutputMode,
-          PORT: "0",
+          PORT: webPort,
         },
         electronNodeCommand: options.electronNodeCommand,
         nodeCommand: options.nodeCommand,

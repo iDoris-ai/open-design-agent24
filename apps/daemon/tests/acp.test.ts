@@ -23,6 +23,36 @@ test('ACP session params do not require MCP servers by default', () => {
   });
 });
 
+test('ACP session params carry a session title only when one is given', () => {
+  assert.deepEqual(buildAcpSessionNewParams('/tmp/od-project', { title: '  Poster draft ' }), {
+    cwd: path.resolve('/tmp/od-project'),
+    title: 'Poster draft',
+    mcpServers: [],
+  });
+  assert.equal('title' in buildAcpSessionNewParams('/tmp/od-project', { title: '   ' }), false);
+  assert.equal('title' in buildAcpSessionNewParams('/tmp/od-project'), false);
+});
+
+test('attachAcpSession sends sessionTitle as session/new title', () => {
+  const child = new FakeAcpChild();
+  const writes: string[] = [];
+  child.stdin.on('data', (chunk) => writes.push(String(chunk)));
+
+  attachAcpSession({
+    child: child as never,
+    prompt: 'hello',
+    cwd: '/tmp/od-project',
+    model: null,
+    mcpServers: [],
+    sessionTitle: 'Poster draft',
+    send: () => undefined,
+  });
+  child.stdout.write(`${JSON.stringify({ id: 1, result: {} })}\n`);
+
+  const sessionNew = parseRpcWrites(writes).find((entry) => entry.method === 'session/new');
+  assert.equal((sessionNew?.params as { title?: unknown } | undefined)?.title, 'Poster draft');
+});
+
 test('ACP session params do not request global MCP config mutation', () => {
   const params = buildAcpSessionNewParams('/tmp/od-project');
 
